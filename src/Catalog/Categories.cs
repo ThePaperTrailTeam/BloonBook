@@ -1,0 +1,11 @@
+namespace BloonBook.Catalog;
+
+/// <summary>
+/// Adds each category to the book. The order here is the order in the menu and in a file.
+/// </summary>
+internal static class Categories
+{
+    public static void AddAll()
+    {
+    }
+}
