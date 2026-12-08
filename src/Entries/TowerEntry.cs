@@ -30,18 +30,30 @@ public sealed class TowerEntry : NumberEntry
 
     public override string Kind => "tower";
 
-    /// <summary>Each upgrade of the three paths and the paragon, if the tower has one.</summary>
+    /// <summary>
+    /// The upgrade ids of the tower. A tower at tier 5 on one path holds all upgrades of that path, so the
+    /// mod reads the three tier 5 towers. The paragon comes last, if the tower has one.
+    /// </summary>
     private IEnumerable<string> AllUpgrades
     {
         get
         {
             var model = Il2CppAssets.Scripts.Unity.Game.instance.model;
-            var upgrades = model.GetTower(_towerId, pathOneTier: 5).appliedUpgrades
-                .Concat(model.GetTower(_towerId, pathTwoTier: 5).appliedUpgrades)
-                .Concat(model.GetTower(_towerId, pathThreeTier: 5).appliedUpgrades)
-                .Distinct();
-            var paragon = model.GetParagonUpgrade(_towerId);
-            return paragon != null ? upgrades.Append(paragon.name) : upgrades;
+            var seen = new HashSet<string>();
+            var ids = new List<string>();
+            for (var path = 0; path < InstaTiers.PathCount; path++)
+            {
+                var tiers = new int[InstaTiers.PathCount];
+                tiers[path] = InstaTiers.MaxTier;
+                var top = model.GetTower(_towerId, tiers[0], tiers[1], tiers[2]);
+                foreach (var upgrade in top.appliedUpgrades)
+                {
+                    if (seen.Add(upgrade)) ids.Add(upgrade);
+                }
+            }
+
+            if (model.GetParagonUpgrade(_towerId) is { } paragon) ids.Add(paragon.name);
+            return ids;
         }
     }
 
