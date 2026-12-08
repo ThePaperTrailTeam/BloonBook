@@ -210,25 +210,31 @@ public sealed class MapEntry : Entry
     private static int ParseOrZero(string text) =>
         int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(value, 0) : 0;
 
-    private void Apply(Dictionary<string, ModeValues> values, int scope)
-    {
-        IEnumerable<MapDetails> maps = scope switch
-        {
-            1 => GameData.Instance.mapSet.GetStandardMapsForDifficulty(_details.difficulty).ToList(),
-            2 => GameData.Instance.mapSet.StandardMaps.ToList(),
-            _ => new[] { _details }
-        };
+    /// <summary>The choices of the "Change" dropdown, in the same order.</summary>
+    private enum Scope { ThisMap, SameDifficulty, AllMaps }
 
-        foreach (var details in maps)
+    /// <summary>Copies the form values to each map in the scope. The form holds one value for each mode.</summary>
+    private void Apply(Dictionary<string, ModeValues> values, int choice)
+    {
+        var scope = (Scope) choice;
+        foreach (var details in GameData.Instance.mapSet.StandardMaps.ToList())
         {
+            var inScope = scope switch
+            {
+                Scope.AllMaps => true,
+                Scope.SameDifficulty => details.difficulty == _details.difficulty,
+                _ => details.id == _details.id,
+            };
+            if (!inScope) continue;
+
             var map = Profile.Data.mapInfo.GetMap(details.id);
             foreach (var mode in MapModes.All)
             {
+                var wanted = values[mode.Key];
                 var info = Mode(map, mode);
-                var value = values[mode.Key];
-                info.timesCompleted = value.Wins;
-                info.bestRound = value.BestRound;
-                info.completedWithoutLoadingSave = value.Exitless;
+                info.timesCompleted = wanted.Wins;
+                info.bestRound = wanted.BestRound;
+                info.completedWithoutLoadingSave = wanted.Exitless;
             }
         }
     }
