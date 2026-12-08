@@ -38,8 +38,8 @@ internal static class Profile
         return target;
     }
 
-    public static long ReadKey<TKey>(Il2CppSystem.Collections.Generic.Dictionary<TKey, KonFuze>? map, TKey key)
-        where TKey : notnull
+    public static long ReadKey<TKey, TValue>(Il2CppSystem.Collections.Generic.Dictionary<TKey, TValue>? map, TKey key)
+        where TKey : notnull where TValue : KonFuze
     {
         return map != null && map.TryGetValue(key, out var value) ? Read(value) : 0;
     }
@@ -48,8 +48,8 @@ internal static class Profile
     /// Writes a value into a map. With removeWhenZero, a value of 0 or less removes the key,
     /// because the game shows only the keys that a player has.
     /// </summary>
-    public static void WriteKey<TKey>(Il2CppSystem.Collections.Generic.Dictionary<TKey, KonFuze> map, TKey key,
-        long value, bool removeWhenZero = false) where TKey : notnull
+    public static void WriteKey<TKey, TValue>(Il2CppSystem.Collections.Generic.Dictionary<TKey, TValue> map, TKey key,
+        long value, bool removeWhenZero = false) where TKey : notnull where TValue : KonFuze
     {
         if (removeWhenZero && value <= 0)
         {
@@ -57,6 +57,13 @@ internal static class Profile
             return;
         }
 
-        map[key] = map.TryGetValue(key, out var existing) ? Write(existing, value) : new KonFuze_NoShuffle(value);
+        if (map.TryGetValue(key, out var existing) && existing != null)
+        {
+            existing.Value = value;
+            return;
+        }
+
+        // The maps of the game hold KonFuze or KonFuze_NoShuffle. A KonFuze_NoShuffle fits both.
+        map[key] = (TValue) (object) new KonFuze_NoShuffle(value);
     }
 }
