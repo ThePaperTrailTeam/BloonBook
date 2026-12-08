@@ -24,19 +24,29 @@ public sealed class RankEntry : Entry
     public int Total
     {
         get => RankMath.Join(Profile.Data.rank.ValueInt, Profile.Data.veteranRank.ValueInt, MaxRank);
-        set
-        {
-            var data = Profile.Data;
-            var info = GameData.Instance.rankInfo;
-            var ranks = RankMath.Split(value, MaxRank);
-
-            data.rank.Value = ranks.Rank;
-            data.veteranRank.Value = ranks.VeteranRank;
-            data.xp.Value = info.GetRankInfo(ranks.Rank - 1).totalXpNeeded;
-            data.veteranXp.Value = (long) Math.Max(ranks.VeteranRank - 1, 0) * info.xpNeededPerVeteranRank;
-            if (ranks.VeteranRank > 0) data.seenVeteranRankInfo = true;
-        }
+        set => Apply(RankMath.Split(value, MaxRank));
     }
+
+    /// <summary>
+    /// Writes both ranks and moves both XP bars to the start of those ranks. The game checks the rank against
+    /// the XP, so the two must agree.
+    /// </summary>
+    private static void Apply(RankMath.Ranks ranks)
+    {
+        var data = Profile.Data;
+        data.rank.Value = ranks.Rank;
+        data.xp.Value = XpAtStartOf(ranks.Rank);
+        data.veteranRank.Value = ranks.VeteranRank;
+        data.veteranXp.Value = VeteranXpAtStartOf(ranks.VeteranRank);
+        if (ranks.VeteranRank > 0) data.seenVeteranRankInfo = true;
+    }
+
+    /// <summary>The rank table counts from 0, so rank N is at index N - 1.</summary>
+    private static long XpAtStartOf(int rank) => GameData.Instance.rankInfo.GetRankInfo(rank - 1).totalXpNeeded;
+
+    /// <summary>Veteran rank 1 starts at 0 XP. Each next veteran rank costs the same XP.</summary>
+    private static long VeteranXpAtStartOf(int veteranRank) =>
+        (long) Math.Max(veteranRank - 1, 0) * GameData.Instance.rankInfo.xpNeededPerVeteranRank;
 
     public override string ValueText()
     {
