@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+*.DotSettings.user
+
+# The Mod Helper makes this file in the mod sources folder.
+btd6.targets
+
+# Test output
+TestResults/
+
+# macOS
+.DS_Store
