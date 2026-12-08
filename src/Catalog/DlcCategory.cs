@@ -12,8 +12,8 @@ using Il2CppNinjaKiwi.Localization;
 namespace BloonBook.Catalog;
 
 /// <summary>
-/// The DLC packs and the other one-time store packs. The list comes from the store items of the game,
-/// so a new pack shows here without a mod update.
+/// Every pack that the player buys one time: the Steam DLCs, the one-time bundles, and the prop packs.
+/// The mod reads them from the store data, so a pack that the game adds later also shows here.
 /// </summary>
 internal static class DlcCategory
 {
@@ -21,31 +21,42 @@ internal static class DlcCategory
 
     public static IEnumerable<Entry> Build()
     {
-        // The General category already has some packs.
-        var seen = GeneralCategory.Build().OfType<PurchaseEntry>().Select(e => e.ProductId).ToHashSet();
+        var items = GameData.Instance.storeItems.storeItems;
+
+        // A product that the General category shows must not show two times.
+        var taken = GeneralCategory.Build().OfType<PurchaseEntry>().Select(e => e.ProductId).ToHashSet();
+
         var entries = new List<Entry>();
-        var storeItems = GameData.Instance.storeItems.storeItems;
-
-        foreach (var item in storeItems)
+        foreach (var item in items)
         {
-            // IsDlc is true only for the Steam DLCs. The other packs are one-time items or prop packs.
-            // A consumable, for example monkey money, is not a one-time item. A sale item points to its base item.
-            var isPack = item.IsDlc || item.isOneTimeConsumable || item.isPropPack;
-            if (!isPack || item.productType != ProductModelType.Standard || string.IsNullOrEmpty(item.loot) ||
-                !string.IsNullOrEmpty(item.overridesProductID) || !seen.Add(item.productID)) continue;
-
-            var title = item.GetLocalizedTitle(LocalizationManager.Instance.Cast<ILocProvider>());
-            var product = item;
-            entries.Add(new PurchaseEntry(string.IsNullOrEmpty(title) ? item.productID : title,
-                item.icon?.AssetGUID ?? "", item.productID,
-                // The loot holds the contents of the pack, for example prop packs and skins.
-                owned =>
-                {
-                    if (owned) product.GetLootSet()?.Apply(LootFrom.iap);
-                }));
+            if (!IsOneTimePack(item) || !taken.Add(item.productID)) continue;
+            entries.Add(ToEntry(item));
         }
 
-        ModHelper.Msg<BloonBookMod>($"Found {entries.Count} packs in {storeItems.Count} store items.");
+        ModHelper.Msg<BloonBookMod>($"Found {entries.Count} packs in {items.Count} store items.");
         return entries;
+    }
+
+    /// <summary>
+    /// True for a standard product that the player owns for ever and that gives loot.
+    /// A sale copy names its base product in overridesProductID, so the mod skips the copy.
+    /// Monkey money and other consumables are not one-time packs.
+    /// </summary>
+    private static bool IsOneTimePack(StoreItem item)
+    {
+        if (item.productType != ProductModelType.Standard) return false;
+        if (string.IsNullOrEmpty(item.loot) || !string.IsNullOrEmpty(item.overridesProductID)) return false;
+        return item.IsDlc || item.isPropPack || item.isOneTimeConsumable;
+    }
+
+    /// <summary>When the player gets the pack, the mod also gives the pack loot, for example its skins and props.</summary>
+    private static PurchaseEntry ToEntry(StoreItem item)
+    {
+        var title = item.GetLocalizedTitle(LocalizationManager.Instance.Cast<ILocProvider>());
+        var label = string.IsNullOrEmpty(title) ? item.productID : title;
+        return new PurchaseEntry(label, item.icon?.AssetGUID ?? "", item.productID, owned =>
+        {
+            if (owned) item.GetLootSet()?.Apply(LootFrom.iap);
+        });
     }
 }
