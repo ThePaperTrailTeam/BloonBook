@@ -43,10 +43,13 @@ public static class BookFolder
         return string.IsNullOrWhiteSpace(safe) ? "profile" : safe;
     }
 
+    /// <summary>The path of the export file for a name that a person typed.</summary>
+    public static string ExportPath(string name) => Path.Combine(Exports, SafeName(name) + ".json");
+
     public static string WriteExport(string name, BookFile file)
     {
         Create();
-        var path = Path.Combine(Exports, SafeName(name) + ".json");
+        var path = ExportPath(name);
         File.WriteAllText(path, file.Write());
         return path;
     }

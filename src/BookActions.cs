@@ -51,7 +51,19 @@ public static class BookActions
 
     public static void AskExport()
     {
-        Prompts.AskText("Export", "Type a name for the file.", $"profile-{DateTime.Now:yyyy-MM-dd}", Export);
+        // The default name has the time, so two exports on one day do not replace each other.
+        Prompts.AskText("Export", "Type a name for the file.", $"profile-{DateTime.Now:yyyy-MM-dd-HHmmss}", name =>
+        {
+            if (!File.Exists(BookFolder.ExportPath(name)))
+            {
+                Export(name);
+                return;
+            }
+
+            Prompts.Confirm("Replace the file?",
+                $"The export {BookFolder.SafeName(name)}.json exists. A new export replaces it.",
+                "Replace", () => Export(name));
+        });
     }
 
     /// <summary>
