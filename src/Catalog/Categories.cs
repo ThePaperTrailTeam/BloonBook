@@ -15,5 +15,6 @@ internal static class Categories
         Book.Add(BannersCategory.Name, BannersCategory.Build);
         Book.Add(AchievementsCategory.Name, AchievementsCategory.Build);
         Book.Add(ArtifactsCategory.Name, ArtifactsCategory.Build);
+        Book.Add(DlcCategory.Name, DlcCategory.Build);
     }
 }
