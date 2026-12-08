@@ -20,5 +20,6 @@ internal static class Categories
         Book.Add(OnlineModesCategory.Name, OnlineModesCategory.Build);
         Book.Add(MapsCategory.Name, MapsCategory.Build);
         Book.Add(CoopMapsCategory.Name, CoopMapsCategory.Build);
+        Book.Add(TowersCategory.Name, TowersCategory.Build);
     }
 }
