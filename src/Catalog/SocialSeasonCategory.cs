@@ -8,11 +8,12 @@ using Il2CppAssets.Scripts.Data;
 using Il2CppAssets.Scripts.Models.Profile;
 using Il2CppAssets.Scripts.Models.Store;
 using Il2CppAssets.Scripts.Models.Store.Loot;
+using StringSet = Il2CppSystem.Collections.Generic.HashSet<string>;
 
 namespace BloonBook.Catalog;
 
 /// <summary>
-/// The social season badges of each season, and the profile perks.
+/// Social season content: one entry for each badge of each season, then one entry for each profile perk.
 /// </summary>
 internal static class SocialSeasonCategory
 {
@@ -20,20 +21,96 @@ internal static class SocialSeasonCategory
 
     public static IEnumerable<Entry> Build()
     {
-        // The tier and champion badges have the season number -1, because each season has them.
-        // The ultimate badges have a season number. The highest season number gives the number of seasons.
-        var badges = GameData.Instance.socialSeasonBadges.badgeDatas;
-        var seasons = 0;
-        foreach (var badge in badges) seasons = Math.Max(seasons, badge.seasonNumber);
+        foreach (var entry in Badges()) yield return entry;
+        foreach (var entry in Perks()) yield return entry;
+    }
 
-        for (var season = 1; season <= seasons; season++)
+    /// <summary>
+    /// The badge data has a season number only on the season-specific badges. A badge that every season has
+    /// uses -1. So the highest number is the count of seasons, and each season gets the shared badges too.
+    /// </summary>
+    private static IEnumerable<Entry> Badges()
+    {
+        var data = GameData.Instance.socialSeasonBadges.badgeDatas;
+        var lastSeason = 0;
+        foreach (var badge in data) lastSeason = Math.Max(lastSeason, badge.seasonNumber);
+
+        for (var season = 1; season <= lastSeason; season++)
         {
-            foreach (var badge in badges)
+            foreach (var badge in data)
             {
-                if (badge.seasonNumber == season || badge.seasonNumber < 0) yield return Badge(badge.badgeType, season);
+                var forThisSeason = badge.seasonNumber < 0 || badge.seasonNumber == season;
+                if (forThisSeason) yield return BadgeEntry(badge.badgeType, season);
             }
         }
+    }
 
+    /// <summary>
+    /// The mod gives a badge through the game, so the game writes the save in its own format. No game call
+    /// takes a badge away, so the entry stays locked until the player has the badge.
+    /// </summary>
+    private static Entry BadgeEntry(SocialSeasonBadgeType type, int season)
+    {
+        var shortName = type.ToString().Replace("Season", "");
+        void Give() => Profile.Player.AddSocialSeasonBadge(type, season, LootFrom.unknown);
+
+        var entry = new ToggleEntry($"Season {season} {shortName} Badge", BadgeSprite(type, shortName),
+            () => Owns(type, season),
+            on => { if (on && !Owns(type, season)) Give(); },
+            $"season_{season}_{shortName.ToLowerInvariant()}",
+            "Locked until the player has the badge. The game cannot remove a badge.");
+        return entry.Lockable(() => !Owns(type, season), Give);
+    }
+
+    private static string BadgeSprite(SocialSeasonBadgeType type, string shortName)
+    {
+        if (type == SocialSeasonBadgeType.SeasonChampion) return VanillaSprites.SocialSeasonsChampionMedal;
+        if (type != SocialSeasonBadgeType.SeasonUltimate &&
+            VanillaSprites.ByName.TryGetValue($"SocialSeasons{shortName}Medal", out var guid)) return guid;
+        return VanillaSprites.EventSocialSeasonsIcon;
+    }
+
+    /// <summary>The save keeps badges in three places. The badge is owned if any of them has it.</summary>
+    private static bool Owns(SocialSeasonBadgeType type, int season) =>
+        type.IsSequentialBadge()
+            ? OwnsTier(type, season)
+            : OwnsChampion(type, season) || OwnsLegacy(type, season);
+
+    /// <summary>A tier badge: the save keeps only the best tier of each season, as a name.</summary>
+    private static bool OwnsTier(SocialSeasonBadgeType type, int season)
+    {
+        var best = Profile.Data.socialSeasonBadgesSequential;
+        if (best == null || !best.TryGetValue(season, out var name)) return false;
+        return Enum.TryParse<SocialSeasonBadgeType>(name, out var bestType) && bestType >= type;
+    }
+
+    /// <summary>A champion badge: the save keeps the season numbers in their own set.</summary>
+    private static bool OwnsChampion(SocialSeasonBadgeType type, int season)
+    {
+        var seasons = Profile.Data.championSocialSeasons;
+        return type == SocialSeasonBadgeType.SeasonChampion && seasons != null && seasons.Contains(season);
+    }
+
+    /// <summary>
+    /// The old badge map: a key holds the badge name and the season number. A save that the game moved to the
+    /// new format can have no map.
+    /// </summary>
+    private static bool OwnsLegacy(SocialSeasonBadgeType type, int season)
+    {
+        var earned = Profile.Data.badgesEarned;
+        if (earned == null) return false;
+
+        var typeText = type.ToString();
+        var seasonText = season.ToString();
+        foreach (var key in earned.Keys)
+        {
+            if (key.Contains(typeText) && key.Contains(seasonText)) return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<Entry> Perks()
+    {
         foreach (var perk in GameData.Instance.perkData.perkDatas)
         {
             var id = perk.Key;
@@ -43,69 +120,24 @@ internal static class SocialSeasonCategory
                 () => Profile.Data.profilePerkData?.unlockedPerks?.Contains(id) ?? false,
                 on =>
                 {
-                    // The game makes the perk data in a perks event. A player who did not play one has no perk data.
-                    var data = Profile.Data;
-                    data.profilePerkData ??= new ProfilePerkData();
-                    data.profilePerkData.unlockedPerks ??= new Il2CppSystem.Collections.Generic.HashSet<string>();
-                    data.profilePerkData.activePerks ??= new Il2CppSystem.Collections.Generic.HashSet<string>();
-
-                    if (on) data.profilePerkData.unlockedPerks.Add(id);
-                    else data.profilePerkData.unlockedPerks.Remove(id);
-                }, $"perk_{id}");
+                    var unlocked = PerkSave().unlockedPerks;
+                    if (on) unlocked.Add(id);
+                    else unlocked.Remove(id);
+                },
+                $"perk_{id}");
         }
     }
 
     /// <summary>
-    /// A badge. The game adds a badge with its own method, so the mod does not need the save format.
-    /// The game cannot remove a badge, so a badge is locked until the player has it.
+    /// The perk record of the profile. The game makes it only when the player joins a perk event, so the mod
+    /// makes an empty record and empty sets when they are missing.
     /// </summary>
-    private static Entry Badge(SocialSeasonBadgeType type, int season)
-    {
-        var name = type.ToString().Replace("Season", "");
-        var sprite = type switch
-        {
-            SocialSeasonBadgeType.SeasonChampion => VanillaSprites.SocialSeasonsChampionMedal,
-            SocialSeasonBadgeType.SeasonUltimate => VanillaSprites.EventSocialSeasonsIcon,
-            _ => VanillaSprites.ByName.TryGetValue($"SocialSeasons{name}Medal", out var guid)
-                ? guid
-                : VanillaSprites.EventSocialSeasonsIcon
-        };
-
-        void Add() => Profile.Player.AddSocialSeasonBadge(type, season, LootFrom.unknown);
-
-        return new ToggleEntry($"Season {season} {name} Badge", sprite,
-                () => HasBadge(type, season),
-                on =>
-                {
-                    if (on && !HasBadge(type, season)) Add();
-                },
-                $"season_{season}_{name.ToLowerInvariant()}",
-                "Locked until the player has the badge. The game cannot remove a badge.")
-            .Lockable(() => !HasBadge(type, season), Add);
-    }
-
-    private static bool HasBadge(SocialSeasonBadgeType type, int season)
+    private static ProfilePerkData PerkSave()
     {
         var data = Profile.Data;
-
-        // The tier badges are sequential. The game keeps the highest tier of each season.
-        if (type.IsSequentialBadge())
-        {
-            return data.socialSeasonBadgesSequential != null &&
-                   data.socialSeasonBadgesSequential.TryGetValue(season, out var highest) &&
-                   Enum.TryParse<SocialSeasonBadgeType>(highest, out var highestType) && highestType >= type;
-        }
-
-        // The game keeps the seasons of the champion badges in championSocialSeasons.
-        if (type == SocialSeasonBadgeType.SeasonChampion && data.championSocialSeasons != null &&
-            data.championSocialSeasons.Contains(season)) return true;
-
-        // An old save has the other badges as keys in badgesEarned. A migrated save can have no badgesEarned.
-        if (data.badgesEarned == null) return false;
-        foreach (var key in data.badgesEarned.Keys)
-        {
-            if (key.Contains(type.ToString()) && key.Contains(season.ToString())) return true;
-        }
-        return false;
+        var perks = data.profilePerkData ??= new ProfilePerkData();
+        perks.unlockedPerks ??= new StringSet();
+        perks.activePerks ??= new StringSet();
+        return perks;
     }
 }
