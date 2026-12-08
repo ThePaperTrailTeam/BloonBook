@@ -43,7 +43,7 @@ The mod writes its files in the `BloonBook` folder of the game folder:
 | `backups/` | The backups that the mod writes before each import. |
 | `inbox/` | Put a book file here. The mod imports it in 2 seconds, when you are not in a match. |
 | `inbox/done/` | The imported inbox files and a result file for each one. |
-| `state.json` | The full profile as a book file. The mod writes it again after each change. |
+| `state.json` | The full profile as a book file. The mod writes it at profile load, when the menu closes, and after each import. |
 | `reference.md` | Each category and entry id, with the type and the current value. |
 
 ## Build
