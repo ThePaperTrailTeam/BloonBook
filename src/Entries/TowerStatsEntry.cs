@@ -9,8 +9,8 @@ using Il2CppAssets.Scripts.Models.Profile;
 namespace BloonBook.Entries;
 
 /// <summary>
-/// The profile stats of one tower or hero, for example its pops and its wins.
-/// A tower that the player gave a name has a second copy of the stats. The mod sets both copies.
+/// The career stats of one tower or hero, for example pops and wins. When the player names a placed tower, the
+/// game keeps a separate stat record for that name. A write goes to the main record and to each named record.
 /// </summary>
 public sealed class TowerStatsEntry : StatBlockEntry
 {
@@ -25,42 +25,46 @@ public sealed class TowerStatsEntry : StatBlockEntry
 
     private static BasicStats Basic => Profile.Data.analyticsKonFuze.basicStats;
 
-    private NamedMonkeyStats? Find() =>
+    /// <summary>The main record, or null if the player never used the tower.</summary>
+    private NamedMonkeyStats? Main() =>
         Basic.towerSpecificStats.TryGetValue(_towerId, out var stats) ? stats : null;
 
-    /// <summary>The stats of the tower, and the stats of each named copy of it.</summary>
-    private List<NamedMonkeyStats> Targets()
+    /// <summary>The main record. A write needs one, so the mod makes it when it is missing.</summary>
+    private NamedMonkeyStats MainForWrite()
     {
-        var stats = Find();
-        if (stats == null)
-        {
-            stats = new NamedMonkeyStats(_towerId) { baseTower = _towerId };
-            Basic.towerSpecificStats[_towerId] = stats;
-        }
-
-        var targets = new List<NamedMonkeyStats> { stats };
-        foreach (var named in Basic.namedMonkeyStats.Values)
-        {
-            if (named.baseTower == _towerId) targets.Add(named);
-        }
-        return targets;
+        if (Main() is { } existing) return existing;
+        var made = new NamedMonkeyStats(_towerId) { baseTower = _towerId };
+        Basic.towerSpecificStats[_towerId] = made;
+        return made;
     }
 
-    protected override IEnumerable<StatField> Fields() => Properties.Select(property => new StatField(property.Name,
-        () => ReadProperty(Find(), property),
-        value =>
+    /// <summary>The records of the named towers that have this tower as their base.</summary>
+    private IEnumerable<NamedMonkeyStats> NamedCopies()
+    {
+        foreach (var named in Basic.namedMonkeyStats.Values)
         {
-            var targets = Targets();
-            foreach (var stats in targets) WriteProperty(stats, property, value);
-            if (targets.Count > 1)
-            {
-                ModHelper.Msg<BloonBookMod>($"Set {property.Name} of {_towerId} and of {targets.Count - 1} named copies.");
-            }
-        }));
+            if (named.baseTower == _towerId) yield return named;
+        }
+    }
+
+    private void WriteAll(PropertyInfo property, long value)
+    {
+        WriteProperty(MainForWrite(), property, value);
+        var copies = 0;
+        foreach (var named in NamedCopies())
+        {
+            WriteProperty(named, property, value);
+            copies++;
+        }
+        if (copies > 0) ModHelper.Msg<BloonBookMod>($"Set {property.Name} of {_towerId} and of {copies} named copies.");
+    }
+
+    protected override IEnumerable<StatField> Fields() => Properties.Select(property =>
+        new StatField(property.Name, () => ReadProperty(Main(), property), value => WriteAll(property, value)));
 
     public override string ValueText()
     {
-        var pops = Find()?.totalPopCount?.ValueLong ?? 0;
+        var pops = Main()?.totalPopCount?.ValueLong ?? 0;
         return $"{pops.ToString("N0", CultureInfo.InvariantCulture)} pops";
     }
 
