@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['*']
+  pull_request:
+
+env:
+  BLOONSTD6: ${{ github.workspace }}/BloonsTD6
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run the tests
+        run: dotnet test tests/BloonBook.Tests
+
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: BloonBook
+
+      # The game DLLs are stripped copies. A shared repository for BTD6 mods keeps them.
+      - uses: actions/checkout@v4
+        with:
+          repository: doombubbles/btd6-ci-dependencies
+          path: btd6-ci-dependencies
+
+      - name: Get MelonLoader, the Mod Helper, and btd6.targets
+        shell: bash
+        run: |
+          mkdir -p "$BLOONSTD6/MelonLoader/Il2CppAssemblies" "$BLOONSTD6/Mods"
+          gh release download --repo LavaGang/MelonLoader --pattern MelonLoader.x64.zip --dir .
+          unzip -q MelonLoader.x64.zip -d "$BLOONSTD6"
+          cp btd6-ci-dependencies/*.dll "$BLOONSTD6/MelonLoader/Il2CppAssemblies/"
+          gh release download --repo gurrenm3/BTD-Mod-Helper --pattern Btd6ModHelper.dll --dir "$BLOONSTD6/Mods"
+          gh api "repos/gurrenm3/BTD-Mod-Helper/contents/BloonsTD6%20Mod%20Helper/btd6.targets" \
+            -H "Accept: application/vnd.github.raw" > BloonBook/btd6.targets
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the mod
+        run: dotnet build -c Release -p:BloonsTD6="${{ env.BLOONSTD6 }}" BloonBook/BloonBook.csproj
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BloonBook.dll
+          path: ${{ env.BLOONSTD6 }}/Mods/BloonBook.dll
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.BLOONSTD6 }}/Mods/BloonBook.dll
+          fail_on_unmatched_files: true
