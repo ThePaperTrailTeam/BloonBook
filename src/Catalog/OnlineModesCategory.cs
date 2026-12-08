@@ -55,7 +55,9 @@ internal static class OnlineModesCategory
         new("Boss", "BossMedalEvent{0}Medal", EventPlacings, () => Profile.Data.bossLeaderboardMedals),
         new("Elite Boss", "EliteBossMedalEvent{0}Medal", EventPlacings, () => Profile.Data.bossLeaderboardEliteMedals),
         new("Race", "MedalEvent{0}Medal", EventPlacings, () => Profile.Data.raceMedalData),
-        // Contested Territory reads its medals through the online data. Offline, the game has no store for them.
+        // Contested Territory reads its medals through the online data. The game loads that data after the
+        // profile. Until it is there, a read or a write of these entries fails, and an export leaves them out.
+        // A read of 0 is not safe: an import of that 0 later removes the real medals. The ids stay the same.
         new("CT Local", "CtLocalPlayer{0}Medal", LocalCtPlacings, () => Profile.Player.GetCtLeaderboardBadges(false), true),
         new("CT Global", "CtGlobalPlayer{0}Medal", GlobalCtPlacings, () => Profile.Player.GetCtLeaderboardBadges(true), true),
     };
@@ -65,12 +67,7 @@ internal static class OnlineModesCategory
         var entries = new List<Entry>();
         AddLegends(entries);
         AddBosses(entries);
-        var online = Profile.Player.OnlineData != null;
-        foreach (var board in Boards)
-        {
-            if (board.NeedsOnline && !online) continue;
-            AddBoard(entries, board);
-        }
+        foreach (var board in Boards) AddBoard(entries, board);
         return entries;
     }
 
@@ -122,10 +119,20 @@ internal static class OnlineModesCategory
             var medal = badge == LeaderboardBadgeType.BlueDiamond ? "Diamond" : badge.ToString();
             var label = $"{board.Mode} {placing}";
             entries.Add(new NumberEntry(label, SpriteOrTrophy(string.Format(board.Sprite, medal)),
-                () => Profile.ReadKey(board.Counts(), slot),
-                v => Profile.WriteKey(board.Counts(), slot, v),
+                () => Profile.ReadKey(CountsWhenReady(board), slot),
+                v => Profile.WriteKey(CountsWhenReady(board), slot, v),
                 id: EntryId.FromLabel(label)));
         }
+    }
+
+    /// <summary>The medal counts of a board. A board that needs the online data fails until the data is loaded.</summary>
+    private static Medals CountsWhenReady(Board board)
+    {
+        if (board.NeedsOnline && Profile.Player.OnlineData == null)
+        {
+            throw new InvalidOperationException("The online data is not loaded yet. Try again in a few seconds.");
+        }
+        return board.Counts();
     }
 
     private static Il2CppAssets.Scripts.Data.Legends.LegendMedalSaveData? LegendMedal(string key) =>

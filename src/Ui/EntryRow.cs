@@ -60,7 +60,7 @@ internal static class EntryRow
             button.AddText(new Info("Label", 360, height - 70), action.Label, 40);
         }
 
-        row.AddText(new Info("Value") { Height = height, FlexWidth = 3 }, entry.ValueText(), 60,
+        row.AddText(new Info("Value") { Height = height, FlexWidth = 3 }, SafeValueText(entry), 60,
             TextAlignmentOptions.MidlineRight);
 
         var edit = row.AddButton(new Info("Edit", height - 40), VanillaSprites.EditBtn,
@@ -76,5 +76,18 @@ internal static class EntryRow
         reset.AddImage(new Info("ResetIcon", height - 90), VanillaSprites.RestartIcon);
 
         return row;
+    }
+
+    /// <summary>An entry that cannot read now, for example before the online data loads, shows a note.</summary>
+    private static string SafeValueText(Entry entry)
+    {
+        try
+        {
+            return entry.ValueText();
+        }
+        catch (Exception)
+        {
+            return "Not available yet";
+        }
     }
 }
