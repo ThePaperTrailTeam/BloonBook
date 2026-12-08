@@ -23,5 +23,6 @@ internal static class Categories
         Book.Add(TowersCategory.Name, TowersCategory.Build);
         Book.Add(InstasCategory.Name, InstasCategory.Build);
         Book.Add(PowersCategory.Name, PowersCategory.Build);
+        Book.Add(TowersPlacedCategory.Name, TowersPlacedCategory.Build);
     }
 }
