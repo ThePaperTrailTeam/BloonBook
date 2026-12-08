@@ -9,7 +9,7 @@ The mod reads it when you import, and from the inbox folder.
 {
   "format": "bloonbook",
   "version": 1,
-  "game": "52.1",
+  "game": "58.0",
   "categories": {
     "General": {
       "monkey_money": 50000,
