@@ -22,5 +22,6 @@ internal static class Categories
         Book.Add(CoopMapsCategory.Name, CoopMapsCategory.Build);
         Book.Add(TowersCategory.Name, TowersCategory.Build);
         Book.Add(InstasCategory.Name, InstasCategory.Build);
+        Book.Add(PowersCategory.Name, PowersCategory.Build);
     }
 }
