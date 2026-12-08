@@ -16,12 +16,12 @@ using UnityEngine;
 
 namespace BloonBook.Entries;
 
-/// <summary>One number of a stat block.</summary>
+/// <summary>One named number inside a stat block, with its read and its write.</summary>
 public sealed record StatField(string Key, Func<long> Read, Action<long> Write);
 
 /// <summary>
-/// A group of numbers, for example all stats of one tower. In a file the value is { "key": number, ... }.
-/// A file can have only some keys. The mod skips a key that this game version does not have.
+/// An entry that holds many numbers, for example all stats of one tower. A book file stores it as an object
+/// from stat key to number. A partial object changes only its keys, and an unknown key does nothing.
 /// </summary>
 public abstract class StatBlockEntry : Entry
 {
@@ -33,19 +33,34 @@ public abstract class StatBlockEntry : Entry
 
     protected abstract IEnumerable<StatField> Fields();
 
-    /// <summary>The KonFuze properties of a game type. Each one is one stat. The property name is the key.</summary>
-    protected static PropertyInfo[] KonfuzeProperties(Type type, params string[] skip) =>
-        type.GetProperties()
-            .Where(p => p.CanWrite && typeof(KonFuze).IsAssignableFrom(p.PropertyType) && !skip.Contains(p.Name))
-            .ToArray();
-
-    protected static long ReadProperty(object? target, PropertyInfo property) =>
-        target == null ? 0 : Profile.Read(property.GetValue(target) as KonFuze);
-
-    protected static void WriteProperty(object target, PropertyInfo property, long value)
+    /// <summary>
+    /// The stats of a game class are its writable KonFuze properties. The mod finds them by reflection, so a
+    /// stat that a game update adds shows without a mod change. The property name is the stat key.
+    /// </summary>
+    protected static PropertyInfo[] KonfuzeProperties(Type type, params string[] skip)
     {
-        if (property.GetValue(target) is KonFuze existing) existing.Value = value;
-        else property.SetValue(target, new KonFuze_NoShuffle(value));
+        var found = new List<PropertyInfo>();
+        foreach (var property in type.GetProperties())
+        {
+            if (!property.CanWrite || Array.IndexOf(skip, property.Name) >= 0) continue;
+            if (typeof(KonFuze).IsAssignableFrom(property.PropertyType)) found.Add(property);
+        }
+        return found.ToArray();
+    }
+
+    /// <summary>A missing owner or a missing value reads as 0.</summary>
+    protected static long ReadProperty(object? owner, PropertyInfo property) =>
+        owner is null ? 0 : Profile.Read(property.GetValue(owner) as KonFuze);
+
+    /// <summary>Changes the stored value in place. A stat with no value yet gets a new one.</summary>
+    protected static void WriteProperty(object owner, PropertyInfo property, long value)
+    {
+        if (property.GetValue(owner) is not KonFuze stored)
+        {
+            property.SetValue(owner, new KonFuze_NoShuffle(value));
+            return;
+        }
+        stored.Value = value;
     }
 
     protected override JsonNode? ExportValue()
