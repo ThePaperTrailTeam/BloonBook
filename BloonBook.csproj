@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net6.0</TargetFramework>
+        <RootNamespace>BloonBook</RootNamespace>
+        <AssemblyName>BloonBook</AssemblyName>
+        <Configurations>Debug;Release</Configurations>
+        <Nullable>enable</Nullable>
+        <LangVersion>latest</LangVersion>
+        <DebugType>embedded</DebugType>
+    </PropertyGroup>
+
+    <!-- The tests are a different project. -->
+    <ItemGroup>
+        <Compile Remove="tests/**" />
+        <None Remove="tests/**" />
+    </ItemGroup>
+
+    <!-- The Mod Helper makes btd6.targets in the mod sources folder. CI puts it next to this file. -->
+    <Import Project="btd6.targets" Condition="Exists('btd6.targets')" />
+    <Import Project="..\btd6.targets" Condition="!Exists('btd6.targets')" />
+</Project>
