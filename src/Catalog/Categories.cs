@@ -19,5 +19,6 @@ internal static class Categories
         Book.Add(SocialSeasonCategory.Name, SocialSeasonCategory.Build);
         Book.Add(OnlineModesCategory.Name, OnlineModesCategory.Build);
         Book.Add(MapsCategory.Name, MapsCategory.Build);
+        Book.Add(CoopMapsCategory.Name, CoopMapsCategory.Build);
     }
 }
