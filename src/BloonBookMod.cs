@@ -23,6 +23,12 @@ public class BloonBookMod : BloonsTD6Mod
     private float _nextInboxCheck;
     private bool _profileLoaded;
 
+    /// <summary>
+    /// The game calls the profile hook before it sets the current player. So the hook only asks for a
+    /// rebuild, and the first update with a loaded player does it.
+    /// </summary>
+    private bool _rebuildPending;
+
     public override void OnApplicationStart()
     {
         BookFolder.Create();
@@ -33,12 +39,18 @@ public class BloonBookMod : BloonsTD6Mod
     public override void OnProfileLoaded(ProfileModel result)
     {
         _profileLoaded = true;
-        Book.Rebuild();
-        BookActions.WriteState();
+        _rebuildPending = true;
     }
 
     public override void OnUpdate()
     {
+        if (_rebuildPending && Profile.IsLoaded)
+        {
+            _rebuildPending = false;
+            Book.Rebuild();
+            BookActions.WriteState();
+        }
+
         if (!_profileLoaded || Time.unscaledTime < _nextInboxCheck) return;
         _nextInboxCheck = Time.unscaledTime + InboxInterval;
 
