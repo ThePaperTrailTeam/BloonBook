@@ -17,5 +17,6 @@ internal static class Categories
         Book.Add(ArtifactsCategory.Name, ArtifactsCategory.Build);
         Book.Add(DlcCategory.Name, DlcCategory.Build);
         Book.Add(SocialSeasonCategory.Name, SocialSeasonCategory.Build);
+        Book.Add(OnlineModesCategory.Name, OnlineModesCategory.Build);
     }
 }
