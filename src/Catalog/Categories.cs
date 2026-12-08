@@ -10,5 +10,6 @@ internal static class Categories
         Book.Add(GeneralCategory.Name, GeneralCategory.Build);
         Book.Add(StatsCategory.Name, StatsCategory.Build);
         Book.Add(HeroesCategory.Name, HeroesCategory.Build);
+        Book.Add(SkinsCategory.Name, SkinsCategory.Build);
     }
 }
