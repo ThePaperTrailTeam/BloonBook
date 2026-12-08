@@ -7,5 +7,6 @@ internal static class Categories
 {
     public static void AddAll()
     {
+        Book.Add(GeneralCategory.Name, GeneralCategory.Build);
     }
 }
