@@ -54,6 +54,10 @@ public class BookMenu : ModGameMenu<HotkeysScreen>
             VanillaSprites.BlueInsertPanelRound, 25, 40);
         _list.ScrollRect.scrollSensitivity = 60;
 
+        // The stencil mask of the list uses the rounded background sprite. Rows that scroll above the list
+        // can still draw over the top bar, so a rect mask also clips the list to its own box.
+        _list.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+
         Refresh();
         return false;
     }
@@ -81,13 +85,15 @@ public class BookMenu : ModGameMenu<HotkeysScreen>
             }), VanillaSprites.BlueInsertPanelRound, 65);
         categories.Dropdown.SetValueWithoutNotify(Math.Max(options.IndexOf(_category), 0));
 
-        bar.AddInputField(new Info("Search", 1000, 140), _search, VanillaSprites.BlueInsertPanelRound,
+        var search = bar.AddInputField(new Info("Search", 1000, 140), _search, VanillaSprites.BlueInsertPanelRound,
             new Action<string>(text =>
             {
                 _search = text;
                 _page = 0;
                 Refresh();
             }), 65, TMP_InputField.CharacterValidation.None, TextAlignmentOptions.MidlineLeft, "Search names and ids", 40);
+        // The search text is one line. A scroll wheel over the field must not move its text area.
+        search.InputField.scrollSensitivity = 0;
 
         _unlockAll = AddTextButton(bar, "UnlockAll", "Unlock all", VanillaSprites.GreenBtnLong, UnlockAll);
         _setAll = AddTextButton(bar, "SetAll", "Set all", VanillaSprites.GreenBtnLong, SetAll);
