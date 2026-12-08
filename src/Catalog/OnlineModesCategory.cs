@@ -7,127 +7,137 @@ using BTD_Mod_Helper.Api.Enums;
 using Il2CppAssets.Scripts.Data.Boss;
 using Il2CppAssets.Scripts.Models.Store.Loot;
 using Il2CppAssets.Scripts.Utils;
+using Medals = Il2CppSystem.Collections.Generic.Dictionary<int, Il2CppAssets.Scripts.Utils.KonFuze>;
 
 namespace BloonBook.Catalog;
 
 /// <summary>
-/// The medals of the online modes: Legends, bosses, boss and race leaderboards, and Contested Territory.
+/// The medal counts of the online modes: Legends, boss events, the event leaderboards, and Contested Territory.
 /// </summary>
 internal static class OnlineModesCategory
 {
     public const string Name = "Online Modes";
 
-    /// <summary>The placings of the boss and race leaderboards, best first.</summary>
-    private static readonly (LeaderboardBadgeType Badge, string Placing)[] EventPlacings =
+    /// <summary>
+    /// One leaderboard: the label at the start of each entry, the sprite name with a place for the medal,
+    /// the placing text of each badge, and the medal counts in the save.
+    /// </summary>
+    private sealed record Board(string Mode, string Sprite, (LeaderboardBadgeType, string)[] Placings,
+        Func<Medals> Counts, bool NeedsOnline = false);
+
+    private static readonly (LeaderboardBadgeType, string)[] EventPlacings =
     {
-        (LeaderboardBadgeType.BlackDiamond, "1st"),
-        (LeaderboardBadgeType.RedDiamond, "2nd"),
-        (LeaderboardBadgeType.BlueDiamond, "3rd"),
-        (LeaderboardBadgeType.GoldDiamond, "Top 50"),
-        (LeaderboardBadgeType.DoubleGold, "Top 1%"),
-        (LeaderboardBadgeType.GoldSilver, "Top 10%"),
-        (LeaderboardBadgeType.DoubleSilver, "Top 25%"),
-        (LeaderboardBadgeType.Silver, "Top 50%"),
+        (LeaderboardBadgeType.BlackDiamond, "1st"), (LeaderboardBadgeType.RedDiamond, "2nd"),
+        (LeaderboardBadgeType.BlueDiamond, "3rd"), (LeaderboardBadgeType.GoldDiamond, "Top 50"),
+        (LeaderboardBadgeType.DoubleGold, "Top 1%"), (LeaderboardBadgeType.GoldSilver, "Top 10%"),
+        (LeaderboardBadgeType.DoubleSilver, "Top 25%"), (LeaderboardBadgeType.Silver, "Top 50%"),
         (LeaderboardBadgeType.Bronze, "Top 75%"),
     };
 
-    private static readonly (LeaderboardBadgeType Badge, string Placing)[] CtLocalPlacings =
+    private static readonly (LeaderboardBadgeType, string)[] LocalCtPlacings =
     {
-        (LeaderboardBadgeType.BlackDiamond, "1st"),
-        (LeaderboardBadgeType.RedDiamond, "2nd"),
-        (LeaderboardBadgeType.BlueDiamond, "3rd"),
-        (LeaderboardBadgeType.GoldDiamond, "4th to 10th"),
-        (LeaderboardBadgeType.DoubleGold, "11th to 20th"),
-        (LeaderboardBadgeType.Silver, "21st to 40th"),
+        (LeaderboardBadgeType.BlackDiamond, "1st"), (LeaderboardBadgeType.RedDiamond, "2nd"),
+        (LeaderboardBadgeType.BlueDiamond, "3rd"), (LeaderboardBadgeType.GoldDiamond, "4th to 10th"),
+        (LeaderboardBadgeType.DoubleGold, "11th to 20th"), (LeaderboardBadgeType.Silver, "21st to 40th"),
         (LeaderboardBadgeType.Bronze, "41st to 60th"),
     };
 
-    private static readonly (LeaderboardBadgeType Badge, string Placing)[] CtGlobalPlacings =
+    private static readonly (LeaderboardBadgeType, string)[] GlobalCtPlacings =
     {
-        (LeaderboardBadgeType.BlueDiamond, "Top 25"),
-        (LeaderboardBadgeType.GoldDiamond, "Top 100"),
-        (LeaderboardBadgeType.DoubleGold, "Top 1%"),
-        (LeaderboardBadgeType.GoldSilver, "Top 10%"),
-        (LeaderboardBadgeType.DoubleSilver, "Top 25%"),
-        (LeaderboardBadgeType.Silver, "Top 50%"),
+        (LeaderboardBadgeType.BlueDiamond, "Top 25"), (LeaderboardBadgeType.GoldDiamond, "Top 100"),
+        (LeaderboardBadgeType.DoubleGold, "Top 1%"), (LeaderboardBadgeType.GoldSilver, "Top 10%"),
+        (LeaderboardBadgeType.DoubleSilver, "Top 25%"), (LeaderboardBadgeType.Silver, "Top 50%"),
         (LeaderboardBadgeType.Bronze, "Top 75%"),
+    };
+
+    private static readonly Board[] Boards =
+    {
+        new("Boss", "BossMedalEvent{0}Medal", EventPlacings, () => Profile.Data.bossLeaderboardMedals),
+        new("Elite Boss", "EliteBossMedalEvent{0}Medal", EventPlacings, () => Profile.Data.bossLeaderboardEliteMedals),
+        new("Race", "MedalEvent{0}Medal", EventPlacings, () => Profile.Data.raceMedalData),
+        // Contested Territory reads its medals through the online data. Offline, the game has no store for them.
+        new("CT Local", "CtLocalPlayer{0}Medal", LocalCtPlacings, () => Profile.Player.GetCtLeaderboardBadges(false), true),
+        new("CT Global", "CtGlobalPlayer{0}Medal", GlobalCtPlacings, () => Profile.Player.GetCtLeaderboardBadges(true), true),
     };
 
     public static IEnumerable<Entry> Build()
     {
-        // The save has an entry for each Legends medal that the player has. The mod changes only these entries,
-        // because the key format of a new entry is not known.
+        var entries = new List<Entry>();
+        AddLegends(entries);
+        AddBosses(entries);
+        var online = Profile.Player.OnlineData != null;
+        foreach (var board in Boards)
+        {
+            if (board.NeedsOnline && !online) continue;
+            AddBoard(entries, board);
+        }
+        return entries;
+    }
+
+    /// <summary>
+    /// Legends medals. The mod shows only the keys that the save already has. The game makes these keys,
+    /// and the mod cannot make a correct new one.
+    /// </summary>
+    private static void AddLegends(List<Entry> entries)
+    {
         foreach (var key in Profile.Data.legendsData.savedLegendMedals.Keys)
         {
-            var medalKey = key;
-            yield return new NumberEntry($"{key} Legends Medals", VanillaSprites.LegendRogueShop,
-                () => Medal(medalKey) is { } m ? Profile.Read(m.normalBadges) : 0,
-                v => { if (Medal(medalKey) is { } m) m.normalBadges = Profile.Write(m.normalBadges, v); },
-                id: $"legends_{EntryId.FromLabel(key)}");
-            yield return new NumberEntry($"{key} Legends Completed Medals", VanillaSprites.LegendFrontierShop,
-                () => Medal(medalKey) is { } m ? Profile.Read(m.completedBadge) : 0,
-                v => { if (Medal(medalKey) is { } m) m.completedBadge = Profile.Write(m.completedBadge, v); },
-                id: $"legends_{EntryId.FromLabel(key)}_completed");
+            var slot = key;
+            var id = $"legends_{EntryId.FromLabel(slot)}";
+            entries.Add(new NumberEntry($"{slot} Legends Medals", VanillaSprites.LegendRogueShop,
+                () => LegendMedal(slot) is { } medal ? Profile.Read(medal.normalBadges) : 0,
+                v => { if (LegendMedal(slot) is { } medal) medal.normalBadges = Profile.Write(medal.normalBadges, v); },
+                id: id));
+            entries.Add(new NumberEntry($"{slot} Legends Completed Medals", VanillaSprites.LegendFrontierShop,
+                () => LegendMedal(slot) is { } medal ? Profile.Read(medal.completedBadge) : 0,
+                v => { if (LegendMedal(slot) is { } medal) medal.completedBadge = Profile.Write(medal.completedBadge, v); },
+                id: $"{id}_completed"));
         }
+    }
 
+    /// <summary>A normal and an elite count for each boss. The save gets a boss record at the first write.</summary>
+    private static void AddBosses(List<Entry> entries)
+    {
         foreach (var boss in Enum.GetValues<BossType>())
         {
-            var index = (int) boss;
-            yield return new NumberEntry($"{boss} Normal Medals", Sprite($"{boss}Badge"),
-                () => Profile.Data.bossMedals.TryGetValue(index, out var m) ? Profile.Read(m.normalBadges) : 0,
-                v => BossMedal(index).normalBadges = Profile.Write(BossMedal(index).normalBadges, v),
-                id: $"boss_{EntryId.FromLabel(boss.ToString())}_normal");
-            yield return new NumberEntry($"{boss} Elite Medals", Sprite($"{boss}EliteBadge"),
-                () => Profile.Data.bossMedals.TryGetValue(index, out var m) ? Profile.Read(m.eliteBadges) : 0,
-                v => BossMedal(index).eliteBadges = Profile.Write(BossMedal(index).eliteBadges, v),
-                id: $"boss_{EntryId.FromLabel(boss.ToString())}_elite");
+            var slot = (int) boss;
+            var id = $"boss_{EntryId.FromLabel(boss.ToString())}";
+            entries.Add(new NumberEntry($"{boss} Normal Medals", SpriteOrTrophy($"{boss}Badge"),
+                () => Profile.Data.bossMedals.TryGetValue(slot, out var saved) ? Profile.Read(saved.normalBadges) : 0,
+                v => { var record = BossRecord(slot); record.normalBadges = Profile.Write(record.normalBadges, v); },
+                id: $"{id}_normal"));
+            entries.Add(new NumberEntry($"{boss} Elite Medals", SpriteOrTrophy($"{boss}EliteBadge"),
+                () => Profile.Data.bossMedals.TryGetValue(slot, out var saved) ? Profile.Read(saved.eliteBadges) : 0,
+                v => { var record = BossRecord(slot); record.eliteBadges = Profile.Write(record.eliteBadges, v); },
+                id: $"{id}_elite"));
         }
-
-        foreach (var entry in Placings("Boss", "BossMedalEvent{0}Medal", EventPlacings, () => Profile.Data.bossLeaderboardMedals))
-            yield return entry;
-        foreach (var entry in Placings("Elite Boss", "EliteBossMedalEvent{0}Medal", EventPlacings, () => Profile.Data.bossLeaderboardEliteMedals))
-            yield return entry;
-        foreach (var entry in Placings("Race", "MedalEvent{0}Medal", EventPlacings, () => Profile.Data.raceMedalData))
-            yield return entry;
-
-        // Contested Territory needs the online data. Without it, the game has no map for these medals.
-        if (Profile.Player.OnlineData == null) yield break;
-        foreach (var entry in Placings("CT Local", "CtLocalPlayer{0}Medal", CtLocalPlacings, () => Profile.Player.GetCtLeaderboardBadges(false)))
-            yield return entry;
-        foreach (var entry in Placings("CT Global", "CtGlobalPlayer{0}Medal", CtGlobalPlacings, () => Profile.Player.GetCtLeaderboardBadges(true)))
-            yield return entry;
     }
 
-    private static Il2CppAssets.Scripts.Data.Legends.LegendMedalSaveData? Medal(string key) =>
+    private static void AddBoard(List<Entry> entries, Board board)
+    {
+        foreach (var (badge, placing) in board.Placings)
+        {
+            var slot = (int) badge;
+            // The sprite names use "Diamond" for the blue diamond badge.
+            var medal = badge == LeaderboardBadgeType.BlueDiamond ? "Diamond" : badge.ToString();
+            var label = $"{board.Mode} {placing}";
+            entries.Add(new NumberEntry(label, SpriteOrTrophy(string.Format(board.Sprite, medal)),
+                () => Profile.ReadKey(board.Counts(), slot),
+                v => Profile.WriteKey(board.Counts(), slot, v),
+                id: EntryId.FromLabel(label)));
+        }
+    }
+
+    private static Il2CppAssets.Scripts.Data.Legends.LegendMedalSaveData? LegendMedal(string key) =>
         Profile.Data.legendsData.savedLegendMedals.TryGetValue(key, out var medal) ? medal : null;
 
-    private static BossMedalSaveData BossMedal(int index)
+    private static BossMedalSaveData BossRecord(int slot)
     {
-        var medals = Profile.Data.bossMedals;
-        if (!medals.TryGetValue(index, out var medal))
-        {
-            medal = new BossMedalSaveData();
-            medals[index] = medal;
-        }
-        return medal;
+        var records = Profile.Data.bossMedals;
+        if (records.TryGetValue(slot, out var record)) return record;
+        return records[slot] = new BossMedalSaveData();
     }
 
-    /// <summary>One number entry for each placing of a leaderboard. The sprite name has a place for the medal name.</summary>
-    private static IEnumerable<Entry> Placings(string mode, string spriteFormat,
-        IEnumerable<(LeaderboardBadgeType Badge, string Placing)> placings,
-        Func<Il2CppSystem.Collections.Generic.Dictionary<int, KonFuze>> medals)
-    {
-        foreach (var (badge, placing) in placings)
-        {
-            var index = (int) badge;
-            var medalName = badge == LeaderboardBadgeType.BlueDiamond ? "Diamond" : badge.ToString();
-            yield return new NumberEntry($"{mode} {placing}", Sprite(string.Format(spriteFormat, medalName)),
-                () => Profile.ReadKey(medals(), index),
-                v => Profile.WriteKey(medals(), index, v),
-                id: EntryId.FromLabel($"{mode} {placing}"));
-        }
-    }
-
-    private static string Sprite(string name) =>
+    private static string SpriteOrTrophy(string name) =>
         VanillaSprites.ByName.TryGetValue(name, out var guid) ? guid : VanillaSprites.TrophyIcon;
 }
