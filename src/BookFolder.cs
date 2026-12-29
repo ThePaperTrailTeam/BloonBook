@@ -58,7 +58,8 @@ public static class BookFolder
     public static string WriteBackup(BookFile file)
     {
         Create();
-        var path = Path.Combine(Backups, $"backup-{DateTime.Now:yyyy-MM-dd-HHmmss}.json");
+        var namesInUse = Directory.GetFiles(Backups, "*.json").Select(path => Path.GetFileName(path)!);
+        var path = Path.Combine(Backups, BackupName.Next(DateTime.Now, namesInUse));
         File.WriteAllText(path, file.Write());
 
         foreach (var old in Directory.GetFiles(Backups, "*.json").OrderByDescending(f => f).Skip(BackupsToKeep))
