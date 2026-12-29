@@ -17,7 +17,14 @@ public static class JsonRead
             if (value.TryGetValue<long>(out var whole)) return whole;
             if (value.TryGetValue<double>(out var real) && !double.IsNaN(real) && !double.IsInfinity(real))
             {
-                return (long) Math.Round(real);
+                var rounded = Math.Round(real);
+                // (double)long.MaxValue rounds up to 2^63, so compare against
+                // the exact bounds instead of the long values themselves.
+                if (rounded >= 9223372036854775808.0 || rounded < -9223372036854775808.0)
+                {
+                    throw new FormatException($"The number {Describe(node)} is too large.");
+                }
+                return (long) rounded;
             }
             if (value.TryGetValue<string>(out var text) &&
                 long.TryParse(text.Trim().Replace("_", "").Replace(",", ""), NumberStyles.AllowLeadingSign,

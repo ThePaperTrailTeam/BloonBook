@@ -30,6 +30,15 @@ public class JsonReadTests
         Assert.Throws<FormatException>(() => JsonRead.Number(JsonNode.Parse(json)));
     }
 
+    [Theory]
+    [InlineData("9223372036854775808")]
+    [InlineData("10000000000000000000")]
+    [InlineData("-10000000000000000000")]
+    public void NumberRefusesATooLargeNumber(string json)
+    {
+        Assert.Throws<FormatException>(() => JsonRead.Number(JsonNode.Parse(json)));
+    }
+
     [Fact]
     public void IntRefusesATooLargeNumber()
     {
